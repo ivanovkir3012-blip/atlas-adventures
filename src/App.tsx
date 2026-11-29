@@ -439,7 +439,7 @@ export default function App() {
   const filtered = rows.filter(row =>
     (category === 'Все' || row.category === category) &&
     [row.title, row.place, row.note].join(' ').toLowerCase().includes(query.toLowerCase())
-  );
+  ).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
 
   function openJournalNew() { setJournalEdit(null); setJournalFiles([]); setJournalCoverChoice(''); setJournalError(''); setJournalModal(true); }
