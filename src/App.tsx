@@ -21,6 +21,8 @@ const pics: Record<Cat, string> = {
 };
 const assetBase = import.meta.env.BASE_URL;
 const heroImage = `${assetBase}atlas-lake-bg.jpg`;
+function formatOutingDate(value: string) { const [year, month, day] = String(value || '').split('-').map(Number); if (!year || !month || !day) return value; return new Date(year, month - 1, day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); }
+
 function createMapMarkerElement(color:string) {
   const el=document.createElement('div');
   el.className='atlas-map-marker';
@@ -691,7 +693,7 @@ export default function App() {
     if (!items.length) return <div className="recent-empty"><span>✧</span><div><b>Первое приключение ещё впереди</b><small>Добавь выезд — здесь появится его фотография и история.</small></div><button className="outline-button" onClick={openNew}>Добавить</button></div>;
     return <div className="recent-list">{items.map(row => <button className="recent-line" key={row.id} onClick={() => setReport(row)}>
       <div className="recent-photo" style={{backgroundImage:`linear-gradient(0deg,#071a13aa,transparent 75%),url(${coverUrls[row.id] || pics[row.category]})`}} />
-      <div className="recent-copy"><small>{row.category} · {row.date}</small><b>{row.title || 'Выезд без названия'}</b><span className="recent-place">⌖ {row.place || 'Место не указано'}</span></div><i>›</i>
+      <div className="recent-copy"><small>{row.category} · {formatOutingDate(row.date)}</small><b>{row.title || 'Выезд без названия'}</b><span className="recent-place">⌖ {row.place || 'Место не указано'}</span></div><i>›</i>
     </button>)}</div>;
   }
 
@@ -699,7 +701,7 @@ export default function App() {
     if (!items.length) return <div className="photo-story-empty"><span>✧</span><div><b>Здесь будут жить твои воспоминания</b><small>Добавь выезд с фотографией — и он появится в фотоистории.</small></div><button className="outline-button" onClick={openNew}>Добавить выезд</button></div>;
     const [featured, ...rest] = items;
     const card = (row: Outing, large = false) => <button type="button" className={large ? 'photo-story-card photo-story-featured' : 'photo-story-card'} key={row.id} onClick={() => setReport(row)} style={{backgroundImage:`linear-gradient(0deg,rgba(3,15,11,.94) 0%,rgba(3,15,11,.08) 75%),url("${coverUrls[row.id] || pics[row.category]}")`}}>
-      <span className="photo-story-meta">{row.category} <i>·</i> {row.date}</span>
+      <span className="photo-story-meta">{row.category} <i>·</i> {formatOutingDate(row.date)}</span>
       <strong>{row.title || 'Выезд без названия'}</strong>
       <small>⌖ {row.place || 'Место не указано'}</small>
       <em>Открыть историю ↗</em>
@@ -711,7 +713,7 @@ export default function App() {
     if (!items.length) return <div className="empty-state"><div className="empty-landscape">✧</div><h3>Твои приключения начнутся здесь</h3><p>Сохраняй поездки, встречи с природой и важные моменты.</p><button className="gold-button" onClick={openNew}>＋ Добавить первый выезд</button></div>;
     return <div className="outing-list">{items.map(row => <article className="outing-row" key={row.id}>
       <div className="outing-thumb"><img src={coverUrls[row.id] || pics[row.category]} alt="" loading="lazy" decoding="async" onError={event => { const image = event.currentTarget; const fallback = new URL(pics[row.category], document.baseURI).href; if (image.src !== fallback) image.src = fallback; else image.style.visibility = 'hidden'; }} /></div>
-      <div className="outing-info"><small>{row.category} <span>·</span> {row.date}</small><h3>{row.title}</h3><p>{row.place || 'Место не указано'}</p></div>
+      <div className="outing-info"><small>{row.category} <span>·</span> {formatOutingDate(row.date)}</small><h3>{row.title}</h3><p>{row.place || 'Место не указано'}</p></div>
       <div className="outing-result">{row.note || 'Открыть отчёт'}</div>
       <button className="outline-button" onClick={() => setReport(row)}>Открыть ↗</button>
     </article>)}</div>;
@@ -761,14 +763,14 @@ export default function App() {
   const reportView = report && <div className="modal-shade report-shade" onClick={e => { if (e.target === e.currentTarget) setReport(null); }}>
     <section className="report-modal report-modal-premium">
       <div className="report-hero" style={{backgroundImage:`linear-gradient(0deg,rgba(5,15,11,.96) 0%,rgba(5,15,11,.42) 55%,rgba(5,15,11,.12) 100%),url("${reportCover}")`}}>
-        <div className="report-hero-top"><span>{report.category} <i>·</i> {report.date}</span><button className="close-button" onClick={() => setReport(null)} aria-label="Закрыть">×</button></div>
+        <div className="report-hero-top"><span>{report.category} <i>·</i> {formatOutingDate(report.date)}</span><button className="close-button" onClick={() => setReport(null)} aria-label="Закрыть">×</button></div>
         <div className="report-hero-copy"><h2>{report.title || 'Выезд без названия'}</h2><p>⌖ {report.place || 'Место не указано'}</p></div>
       </div>
       <div className="report-content">
         <div className="report-actions"><button className="gold-button" onClick={() => exportOutingPdf(report)}>↓ PDF-отчёт</button><button className="outline-button" onClick={() => toggleFavorite(report)}>{report.favorite ? '★ В избранном' : '☆ В избранное'}</button><button className="outline-button" onClick={() => { setEdit(report); setReport(null); setModal(true); }}>Редактировать</button><button className="danger-button" onClick={() => removeOuting(report)}>Удалить</button></div>
         <section className="report-info-section">
           <div className="report-info-grid">
-            <div className="report-info-card"><span className="report-icon">{reportIcon('calendar')}</span><div><small>Дата</small><strong>{report.date}{report.time ? ' · ' + report.time : ''}</strong></div></div>
+            <div className="report-info-card"><span className="report-icon">{reportIcon('calendar')}</span><div><small>Дата</small><strong>{formatOutingDate(report.date)}{report.time ? ' · ' + report.time : ''}</strong></div></div>
             <div className="report-info-card"><span className="report-icon">{reportIcon(report.category === 'Охота' ? 'category-hunt' : report.category === 'Рыбалка' ? 'category-fish' : report.category === 'Кемпинг' ? 'category-camp' : 'category-travel')}</span><div><small>Категория</small><strong>{report.category}</strong></div></div>
             {reportDetails.daysOutdoors !== undefined && String(reportDetails.daysOutdoors).trim() !== '' && <div className="report-info-card"><span className="report-icon">{reportIcon('days')}</span><div><small>Дней на природе</small><strong>{String(reportDetails.daysOutdoors)}</strong></div></div>}
             {reportDetails.distance !== undefined && String(reportDetails.distance).trim() !== '' && <div className="report-info-card"><span className="report-icon">{reportIcon('distance')}</span><div><small>Расстояние</small><strong>{String(reportDetails.distance)} км</strong></div></div>}
