@@ -476,6 +476,8 @@ export default function App() {
     if (!formElement.reportValidity()) return;
     setIsSaving(true);
     setSaveError('');
+    const newlySaved: string[] = [];
+    let outingPersisted = false;
     try {
       const form = new FormData(formElement);
       const id = edit?.id || crypto.randomUUID();
@@ -498,7 +500,6 @@ export default function App() {
         mediaIds: [...(edit?.mediaIds ?? [])], favorite: edit?.favorite ?? false,
         details,
       };
-      const newlySaved: string[] = [];
       for (const file of files) {
         // Rebuild the picker File as a plain Blob. Some Android/WebContainer
         // file-provider objects fail IndexedDB structured cloning as InvalidBlob.
@@ -532,6 +533,7 @@ export default function App() {
       else if (edit?.coverMediaId) row.coverMediaId = edit.coverMediaId;
       else if (newlySaved.length) row.coverMediaId = newlySaved[0];
       await put(row);
+      outingPersisted = true;
       await refresh();
       setFiles([]);
       setModal(false);
@@ -539,6 +541,9 @@ export default function App() {
       setSaveError('');
       setPage('Выезды');
     } catch (error) {
+      if (!outingPersisted) {
+        await Promise.all(newlySaved.map(mediaId => deleteMedia(mediaId).catch(cleanupError => console.warn('Не удалось удалить временный медиафайл:', cleanupError))));
+      }
       console.error('Не удалось сохранить выезд:', error);
       const message = error instanceof Error ? error.message : String(error);
       setSaveError('Не удалось сохранить выезд. Данные формы оставлены — попробуй ещё раз. ' + (message || 'Проверь свободное место в хранилище браузера.'));
