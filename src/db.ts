@@ -458,7 +458,7 @@ export async function restoreFullBackup(file: File): Promise<{ createdAt: string
   const rawText = await file.text();
   try { parsed = JSON.parse(rawText); }
   catch (error) {
-    throw new Error('Файл резервной копии не является完整ным JSON (файл повреждён или скачан не полностью). Исходные данные приложения не изменены.');
+    throw new Error('Файл резервной копии не является полным JSON (файл повреждён или скачан не полностью). Исходные данные приложения не изменены.');
   }
   if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, 3, 4, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
     throw new Error('Файл не распознан как резервная копия Атласа приключений.');
