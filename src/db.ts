@@ -187,35 +187,44 @@ export async function restore(id: string): Promise<void> {
 }
 
 export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
-  const rows = await all(true);
-  const expiredIds = rows
-    .filter(row => row.deletedAt && Number.isFinite(Date.parse(row.deletedAt)) && now - Date.parse(row.deletedAt) >= 30 * 24 * 60 * 60 * 1000)
-    .map(row => row.id);
-  if (!expiredIds.length) return 0;
-
-  const expiredSet = new Set(expiredIds);
   const database = await openDb();
   try {
     const tx = database.transaction([OUTINGS, MEDIA], 'readwrite');
     const done = transactionDone(tx);
     const outingStore = tx.objectStore(OUTINGS);
     const mediaStore = tx.objectStore(MEDIA);
+    const expiredIds = new Set<string>();
+    const cutoff = 30 * 24 * 60 * 60 * 1000;
 
-    expiredIds.forEach(id => outingStore.delete(id));
-    const mediaCursor = mediaStore.openCursor();
-    mediaCursor.onsuccess = () => {
-      const cursor = mediaCursor.result;
-      if (!cursor) return;
-      const item = cursor.value as MediaItem;
-      if (expiredSet.has(item.outingId)) cursor.delete();
+    // Re-check deletion status and age inside the write transaction, so a
+    // concurrently restored outing is not removed based on a stale snapshot.
+    const outingCursor = outingStore.openCursor();
+    outingCursor.onsuccess = () => {
+      const cursor = outingCursor.result;
+      if (!cursor) {
+        const mediaCursor = mediaStore.openCursor();
+        mediaCursor.onsuccess = () => {
+          const media = mediaCursor.result;
+          if (!media) return;
+          const item = media.value as MediaItem;
+          if (expiredIds.has(item.outingId)) media.delete();
+          media.continue();
+        };
+        mediaCursor.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
+        return;
+      }
+      const row = normalizeOuting(cursor.value as Outing);
+      const deletedAt = row.deletedAt ? Date.parse(row.deletedAt) : NaN;
+      if (row.deletedAt && Number.isFinite(deletedAt) && now - deletedAt >= cutoff) {
+        expiredIds.add(row.id);
+        cursor.delete();
+      }
       cursor.continue();
     };
-    mediaCursor.onerror = () => {
-      try { tx.abort(); } catch { /* transaction already finished */ }
-    };
+    outingCursor.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
 
     await done;
-    return expiredIds.length;
+    return expiredIds.size;
   } finally {
     database.close();
   }
