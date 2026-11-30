@@ -224,74 +224,87 @@ export async function del(id: string): Promise<void> {
 
 export async function saveMedia(item: MediaItem): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(MEDIA, 'readwrite');
-  tx.objectStore(MEDIA).put(item);
-  await transactionDone(tx);
-  database.close();
+  try {
+    const tx = database.transaction(MEDIA, 'readwrite');
+    tx.objectStore(MEDIA).put(item);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 
 export async function deleteMedia(id: string): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(MEDIA, 'readwrite');
-  tx.objectStore(MEDIA).delete(id);
-  await transactionDone(tx);
-  database.close();
+  try {
+    const tx = database.transaction(MEDIA, 'readwrite');
+    tx.objectStore(MEDIA).delete(id);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 
 export async function getMediaForOuting(outingId: string): Promise<MediaItem[]> {
   const database = await openDb();
-  const tx = database.transaction(MEDIA, 'readonly');
-  const rows = await requestResult(tx.objectStore(MEDIA).index('outingId').getAll(outingId)) as MediaItem[];
-  await transactionDone(tx);
-  database.close();
-  return rows;
+  try {
+    const tx = database.transaction(MEDIA, 'readonly');
+    const done = transactionDone(tx);
+    const rows = await requestResult(tx.objectStore(MEDIA).index('outingId').getAll(outingId)) as MediaItem[];
+    await done;
+    return rows;
+  } finally { database.close(); }
 }
 
 
 export async function allJournal(): Promise<JournalEntry[]> {
   const database = await openDb();
-  const tx = database.transaction(JOURNAL, 'readonly');
-  const rows = await requestResult(tx.objectStore(JOURNAL).getAll()) as JournalEntry[];
-  await transactionDone(tx);
-  database.close();
-  return rows.sort((a,b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  try {
+    const tx = database.transaction(JOURNAL, 'readonly');
+    const done = transactionDone(tx);
+    const rows = await requestResult(tx.objectStore(JOURNAL).getAll()) as JournalEntry[];
+    await done;
+    return rows.sort((a,b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  } finally { database.close(); }
 }
 export async function putJournal(value: JournalEntry): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(JOURNAL, 'readwrite');
-  tx.objectStore(JOURNAL).put(value);
-  await transactionDone(tx);
-  database.close();
+  try {
+    const tx = database.transaction(JOURNAL, 'readwrite');
+    tx.objectStore(JOURNAL).put(value);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 export async function deleteJournal(id: string): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(JOURNAL, 'readwrite');
-  tx.objectStore(JOURNAL).delete(id);
-  await transactionDone(tx);
+  try {
+    const tx = database.transaction(JOURNAL, 'readwrite');
+    tx.objectStore(JOURNAL).delete(id);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 
 
 export async function allSavedPlaces(): Promise<SavedPlace[]> {
   const database = await openDb();
-  const tx = database.transaction(PLACES, 'readonly');
-  const rows = await requestResult(tx.objectStore(PLACES).getAll()) as SavedPlace[];
-  await transactionDone(tx);
-  database.close();
-  return rows.sort((a,b) => a.title.localeCompare(b.title, 'ru'));
+  try {
+    const tx = database.transaction(PLACES, 'readonly');
+    const done = transactionDone(tx);
+    const rows = await requestResult(tx.objectStore(PLACES).getAll()) as SavedPlace[];
+    await done;
+    return rows.sort((a,b) => a.title.localeCompare(b.title, 'ru'));
+  } finally { database.close(); }
 }
 export async function putSavedPlace(value: SavedPlace): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(PLACES, 'readwrite');
-  tx.objectStore(PLACES).put(value);
-  await transactionDone(tx);
-  database.close();
+  try {
+    const tx = database.transaction(PLACES, 'readwrite');
+    tx.objectStore(PLACES).put(value);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 export async function deleteSavedPlace(id: string): Promise<void> {
   const database = await openDb();
-  const tx = database.transaction(PLACES, 'readwrite');
-  tx.objectStore(PLACES).delete(id);
-  await transactionDone(tx);
-  database.close();
+  try {
+    const tx = database.transaction(PLACES, 'readwrite');
+    tx.objectStore(PLACES).delete(id);
+    await transactionDone(tx);
+  } finally { database.close(); }
 }
 
 
