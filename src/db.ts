@@ -118,14 +118,18 @@ function normalizeOuting(value: Partial<Outing> & Pick<Outing, 'id' | 'title' | 
 
 export async function all(includeDeleted = false): Promise<Outing[]> {
   const database = await openDb();
-  const tx = database.transaction(OUTINGS, 'readonly');
-  const rows = await requestResult(tx.objectStore(OUTINGS).getAll()) as Outing[];
-  await transactionDone(tx);
-  database.close();
-  return rows
-    .map(row => normalizeOuting(row))
-    .filter(row => includeDeleted || !row.deletedAt)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  try {
+    const tx = database.transaction(OUTINGS, 'readonly');
+    const done = transactionDone(tx);
+    const rows = await requestResult(tx.objectStore(OUTINGS).getAll()) as Outing[];
+    await done;
+    return rows
+      .map(row => normalizeOuting(row))
+      .filter(row => includeDeleted || !row.deletedAt)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  } finally {
+    database.close();
+  }
 }
 
 export async function getOuting(id: string): Promise<Outing | undefined> {
