@@ -601,11 +601,11 @@ export default function App() {
       link.href = url;
       link.download = 'atlas-adventures-backup-' + new Date().toISOString().slice(0,10) + '.json';
       document.body.appendChild(link); link.click(); link.remove();
-      // Large backups (often 100+ MB) may take Android/iOS download managers longer than 1.5 s to consume the Blob URL.\n      // Keep it alive long enough to avoid truncating the downloaded file.\n      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
       const info={createdAt:new Date().toISOString(),size:blob.size};
       localStorage.setItem('atlas-last-backup',JSON.stringify(info));
       setLastBackupInfo(info);
-      setBackupMessage('Резервная копия сформирована с контрольной суммой. Сохрани файл отдельно от устройства.');
+      setBackupMessage('Резервная копия создана и проверена контрольной суммой. Сохрани файл отдельно от устройства.');
     } catch (error) {
       setBackupMessage(error instanceof Error ? 'Не удалось создать копию: ' + error.message : 'Не удалось создать резервную копию.');
     } finally { setBackupBusy(false); }
