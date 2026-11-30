@@ -454,7 +454,12 @@ export async function createFullBackup(): Promise<Blob> {
 
 export async function restoreFullBackup(file: File): Promise<{ createdAt: string; counts: Record<string, number> }> {
   if (file.size > 1024 * 1024 * 1024) throw new Error('Файл резервной копии слишком большой (максимум 1 ГБ).');
-  const parsed = JSON.parse(await file.text());
+  let parsed: any;
+  const rawText = await file.text();
+  try { parsed = JSON.parse(rawText); }
+  catch (error) {
+    throw new Error('Файл резервной копии не является完整ным JSON (файл повреждён или скачан не полностью). Исходные данные приложения не изменены.');
+  }
   if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, 3, 4, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
     throw new Error('Файл не распознан как резервная копия Атласа приключений.');
   }
