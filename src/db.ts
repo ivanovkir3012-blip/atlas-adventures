@@ -253,6 +253,19 @@ export async function deleteMedia(id: string): Promise<void> {
   } finally { database.close(); }
 }
 
+
+/** Atomically updates an outing's references and removes the associated media blob. */
+export async function removeOutingMediaAtomic(row: Outing, mediaId: string): Promise<void> {
+  const database = await openDb();
+  try {
+    const tx = database.transaction([OUTINGS, MEDIA], 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore(OUTINGS).put(normalizeOuting(row));
+    tx.objectStore(MEDIA).delete(mediaId);
+    await done;
+  } finally { database.close(); }
+}
+
 export async function getMediaForOuting(outingId: string): Promise<MediaItem[]> {
   const database = await openDb();
   try {
