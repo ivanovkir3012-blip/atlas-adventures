@@ -368,6 +368,17 @@ function backupManifestValue(value: any): any {
   return value;
 }
 
+async function verifyEncodedBackupBlobs(value: any): Promise<void> {
+  if (value && typeof value === 'object' && value.__atlasBlob === true) {
+    if (typeof value.data !== 'string' || typeof value.blobHash !== 'string' || await sha256Hex(value.data) !== value.blobHash) {
+      throw new Error('Проверка медиафайла резервной копии не пройдена. Файл повреждён; данные не восстановлены.');
+    }
+    return;
+  }
+  if (Array.isArray(value)) { for (const item of value) await verifyEncodedBackupBlobs(item); return; }
+  if (value && typeof value === 'object') { for (const item of Object.values(value)) await verifyEncodedBackupBlobs(item); }
+}
+
 function decodeBackupValue(value: any): any {
   if (value && typeof value === 'object' && value.__atlasBlob === true && typeof value.data === 'string') {
     const binary = atob(value.data);
