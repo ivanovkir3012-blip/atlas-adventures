@@ -382,8 +382,8 @@ async function encodeBackupValue(value: any): Promise<any> {
     const chunkSize = 24 * 1024;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const slice = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
-      let binary = '';
-      for (let i = 0; i < slice.length; i++) binary += String.fromCharCode(slice[i]);
+      // Faster conversion for mobile browsers with large backup media.
+      const binary = String.fromCharCode(...slice);
       const encoded = btoa(binary);
       chunks.push(encoded);
       hashes.push(await sha256Hex(encoded));
