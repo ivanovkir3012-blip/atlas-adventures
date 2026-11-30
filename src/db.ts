@@ -134,11 +134,15 @@ export async function all(includeDeleted = false): Promise<Outing[]> {
 
 export async function getOuting(id: string): Promise<Outing | undefined> {
   const database = await openDb();
-  const tx = database.transaction(OUTINGS, 'readonly');
-  const row = await requestResult(tx.objectStore(OUTINGS).get(id)) as Outing | undefined;
-  await transactionDone(tx);
-  database.close();
-  return row ? normalizeOuting(row) : undefined;
+  try {
+    const tx = database.transaction(OUTINGS, 'readonly');
+    const done = transactionDone(tx);
+    const row = await requestResult(tx.objectStore(OUTINGS).get(id)) as Outing | undefined;
+    await done;
+    return row ? normalizeOuting(row) : undefined;
+  } finally {
+    database.close();
+  }
 }
 
 export async function put(value: Outing | (Pick<Outing, 'id' | 'title' | 'category' | 'date' | 'place' | 'note'> & Partial<Outing>)): Promise<void> {
