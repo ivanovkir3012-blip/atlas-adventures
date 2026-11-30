@@ -465,6 +465,7 @@ export async function restoreFullBackup(file: File): Promise<{ createdAt: string
       throw new Error('Проверка целостности не пройдена. Файл повреждён или был изменён; данные не восстановлены.');
     }
   }
+  if (parsed.version >= 5) await verifyEncodedBackupBlobs(parsed.stores);
   for (const name of BACKUP_STORES) {
     if (!Array.isArray(parsed.stores[name])) throw new Error('В резервной копии отсутствуют данные раздела: ' + name);
   }
