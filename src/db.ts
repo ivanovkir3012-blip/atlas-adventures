@@ -323,7 +323,7 @@ export async function getStorageSummary(): Promise<StorageSummary> {
 /** Full portable backup: every IndexedDB store and every local Blob is included. */
 const BACKUP_STORES = [OUTINGS, MEDIA, SETTINGS, JOURNAL, PLACES] as const;
 const BACKUP_FORMAT = 'atlas-adventures-backup';
-const BACKUP_VERSION = 3;
+const BACKUP_VERSION = 4;
 
 async function sha256Hex(value: string): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error('Проверка целостности недоступна в этом браузере. Открой Атлас через защищённое соединение.');
@@ -334,17 +334,35 @@ async function sha256Hex(value: string): Promise<string> {
 async function encodeBackupValue(value: any): Promise<any> {
   if (value instanceof Blob) {
     const bytes = new Uint8Array(await value.arrayBuffer());
-    let binary = '';
-    const chunk = 0x8000;
+    const parts: string[] = [];
+    const chunk = 0x6000; // divisible by 3 to avoid Base64 padding between chunks
     for (let offset = 0; offset < bytes.length; offset += chunk) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+      let binary = '';
+      const slice = bytes.subarray(offset, Math.min(offset + chunk, bytes.length));
+      for (let i = 0; i < slice.length; i++) binary += String.fromCharCode(slice[i]);
+      parts.push(btoa(binary));
     }
-    return { __atlasBlob: true, mimeType: value.type, data: btoa(binary) };
+    const data = parts.join('');
+    const blobHash = await sha256Hex(data);
+    return { __atlasBlob: true, mimeType: value.type, data, blobHash };
   }
   if (Array.isArray(value)) return Promise.all(value.map(encodeBackupValue));
   if (value && typeof value === 'object') {
     const result: Record<string, any> = {};
     for (const [key, item] of Object.entries(value)) result[key] = await encodeBackupValue(item);
+    return result;
+  }
+  return value;
+}
+
+function backupManifestValue(value: any): any {
+  if (value && typeof value === 'object' && value.__atlasBlob === true) {
+    return { __atlasBlob: true, mimeType: value.mimeType, blobHash: value.blobHash };
+  }
+  if (Array.isArray(value)) return value.map(backupManifestValue);
+  if (value && typeof value === 'object') {
+    const result: Record<string, any> = {};
+    for (const [key, item] of Object.entries(value)) result[key] = backupManifestValue(item);
     return result;
   }
   return value;
@@ -383,7 +401,7 @@ export async function createFullBackup(): Promise<Blob> {
       createdAt: new Date().toISOString(),
       stores: Object.fromEntries(snapshots),
     };
-    const canonical = JSON.stringify(payload);
+    const canonical = JSON.stringify(backupManifestValue(payload));
     const checksum = await sha256Hex(canonical);
     return new Blob([JSON.stringify({ ...payload, checksum })], { type: 'application/json' });
   } finally {
@@ -394,12 +412,13 @@ export async function createFullBackup(): Promise<Blob> {
 export async function restoreFullBackup(file: File): Promise<{ createdAt: string; counts: Record<string, number> }> {
   if (file.size > 1024 * 1024 * 1024) throw new Error('Файл резервной копии слишком большой (максимум 1 ГБ).');
   const parsed = JSON.parse(await file.text());
-  if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
+  if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, 3, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
     throw new Error('Файл не распознан как резервная копия Атласа приключений.');
   }
   if (parsed.version >= 2) {
     const { checksum, ...payload } = parsed;
-    if (typeof checksum !== 'string' || await sha256Hex(JSON.stringify(payload)) !== checksum) {
+    const canonicalPayload = parsed.version >= 4 ? backupManifestValue(payload) : payload;
+    if (typeof checksum !== 'string' || await sha256Hex(JSON.stringify(canonicalPayload)) !== checksum) {
       throw new Error('Проверка целостности не пройдена. Файл повреждён или был изменён; данные не восстановлены.');
     }
   }
