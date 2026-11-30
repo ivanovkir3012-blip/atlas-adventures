@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { all, put, softDelete, deleteMedia, Cat, Outing, saveMedia, getMediaForOuting, MediaItem, JournalEntry, JournalPhoto, allJournal, putJournal, deleteJournal, SavedPlace, allSavedPlaces, putSavedPlace, deleteSavedPlace, createFullBackup, restoreFullBackup, getStorageSummary, StorageSummary, purgeExpiredTrash } from './db';
+import { all, put, softDelete, deleteMedia, removeOutingMediaAtomic, Cat, Outing, saveMedia, getMediaForOuting, MediaItem, JournalEntry, JournalPhoto, allJournal, putJournal, deleteJournal, SavedPlace, allSavedPlaces, putSavedPlace, deleteSavedPlace, createFullBackup, restoreFullBackup, getStorageSummary, StorageSummary, purgeExpiredTrash } from './db';
 
 
 class SettingsErrorBoundary extends React.Component<{children:any},{error:string}> {
@@ -647,7 +647,6 @@ export default function App() {
 
   async function removeReportMedia(item: MediaItem) {
     if (!report || !confirm('Удалить это фото или видео из отчёта?')) return;
-    await deleteMedia(item.id);
     const updated: Outing = { ...report, mediaIds: report.mediaIds.filter(id => id !== item.id), details: { ...report.details } };
     if (updated.coverMediaId === item.id) {
       const remaining = (await getMediaForOuting(report.id)).filter(mediaItem => mediaItem.id !== item.id);
@@ -656,7 +655,7 @@ export default function App() {
     for (const key of ['pikePhotoId','breamPhotoId','perchPhotoId','catfishPhotoId']) {
       if (updated.details[key] === item.id) delete updated.details[key];
     }
-    await put(updated);
+    await removeOutingMediaAtomic(updated, item.id);
     setReport(updated);
     setReportMedia(current => current.filter(mediaItem => mediaItem.id !== item.id));
     await refresh();
