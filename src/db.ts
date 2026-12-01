@@ -366,7 +366,7 @@ export async function getStorageSummary(): Promise<StorageSummary> {
 /** Full portable backup: every IndexedDB store and every local Blob is included. */
 const BACKUP_STORES = [OUTINGS, MEDIA, SETTINGS, JOURNAL, PLACES] as const;
 const BACKUP_FORMAT = 'atlas-adventures-backup';
-const BACKUP_VERSION = 6;
+const BACKUP_VERSION = 7;
 const BACKUP_CHUNK_BYTES = 24 * 1024;
 
 async function sha256Hex(value: string): Promise<string> {
