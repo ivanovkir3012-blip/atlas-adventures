@@ -621,9 +621,10 @@ function decodeBackupValue(value: any): any {
 export async function createFullBackupToWritable(writable: FileSystemWritableFileStream): Promise<{ size: number; createdAt: string }> {
   const database = await openDb();
   let bytesWritten = 0;
+  const encoder = new TextEncoder();
   const write = async (text: string) => {
     await writable.write(text);
-    bytesWritten += new Blob([text]).size;
+    bytesWritten += encoder.encode(text).byteLength;
   };
   const createdAt = new Date().toISOString();
   const manifestStores: Record<string, any[]> = {};
@@ -642,6 +643,52 @@ export async function createFullBackupToWritable(writable: FileSystemWritableFil
     await done;
     return row;
   }
+  async function writeEncodedJson(value: any): Promise<any> {
+    if (value instanceof Blob) {
+      await write('{"__atlasBlob":true,"mimeType":' + JSON.stringify(value.type) + ',"chunks":[');
+      const chunkHashes: string[] = [];
+      let firstChunk = true;
+      for (let offset = 0; offset < value.size; offset += BACKUP_CHUNK_BYTES) {
+        const bytes = new Uint8Array(await value.slice(offset, offset + BACKUP_CHUNK_BYTES).arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        const encoded = btoa(binary);
+        if (!firstChunk) await write(',');
+        firstChunk = false;
+        await write(JSON.stringify(encoded));
+        chunkHashes.push(await sha256Hex(encoded));
+      }
+      await write(']}');
+      return { __atlasBlob: true, mimeType: value.type, chunkHashes };
+    }
+    if (Array.isArray(value)) {
+      await write('[');
+      const manifest: any[] = [];
+      for (let i = 0; i < value.length; i++) {
+        if (i) await write(',');
+        manifest.push(await writeEncodedJson(value[i]));
+      }
+      await write(']');
+      return manifest;
+    }
+    if (value && typeof value === 'object') {
+      await write('{');
+      const manifest: Record<string, any> = {};
+      let first = true;
+      for (const [key, item] of Object.entries(value)) {
+        if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue;
+        if (!first) await write(',');
+        first = false;
+        await write(JSON.stringify(key) + ':');
+        manifest[key] = await writeEncodedJson(item);
+      }
+      await write('}');
+      return manifest;
+    }
+    const safeValue = value === undefined || typeof value === 'function' || typeof value === 'symbol' ? null : value;
+    await write(JSON.stringify(safeValue));
+    return safeValue;
+  }
 
   try {
     await write('{"format":' + JSON.stringify(BACKUP_FORMAT) +
@@ -658,10 +705,9 @@ export async function createFullBackupToWritable(writable: FileSystemWritableFil
 
       for (let rowIndex = 0; rowIndex < keys.length; rowIndex++) {
         const raw = await readOne(storeName, keys[rowIndex]);
-        const encoded = await encodeBackupValue(raw);
         if (rowIndex) await write(',');
-        await write(JSON.stringify(encoded));
-        manifestRows.push(backupManifestValue(encoded));
+        // Serialize recursively and write each media chunk immediately.
+        manifestRows.push(await writeEncodedJson(raw));
       }
       await write(']');
     }
