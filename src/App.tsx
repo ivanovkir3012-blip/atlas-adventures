@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { all, put, softDelete, deleteMedia, removeOutingMediaAtomic, Cat, Outing, saveMedia, getMediaForOuting, MediaItem, JournalEntry, JournalPhoto, allJournal, putJournal, deleteJournal, SavedPlace, allSavedPlaces, putSavedPlace, deleteSavedPlace, createFullBackup, restoreFullBackup, getStorageSummary, StorageSummary, purgeExpiredTrash } from './db';
+import { all, put, softDelete, deleteMedia, removeOutingMediaAtomic, Cat, Outing, saveMedia, getMediaForOuting, MediaItem, JournalEntry, JournalPhoto, allJournal, putJournal, deleteJournal, SavedPlace, allSavedPlaces, putSavedPlace, deleteSavedPlace, createFullBackupToWritable, restoreFullBackup, getStorageSummary, StorageSummary, purgeExpiredTrash } from './db';
 
 
 class SettingsErrorBoundary extends React.Component<{children:any},{error:string}> {
@@ -594,20 +594,27 @@ export default function App() {
   }
   async function downloadFullBackup() {
     setBackupBusy(true); setBackupMessage('');
+    let writable: FileSystemWritableFileStream | undefined;
     try {
-      const blob = await createFullBackup();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'atlas-adventures-backup-' + new Date().toISOString().slice(0,10) + '.json';
-      document.body.appendChild(link); link.click(); link.remove();
-      // Mobile download managers may need much longer to consume large Blob URLs.
-      setTimeout(() => URL.revokeObjectURL(url), 120000);
-      const info={createdAt:new Date().toISOString(),size:blob.size};
-      localStorage.setItem('atlas-last-backup',JSON.stringify(info));
-      setLastBackupInfo(info);
-      setBackupMessage('Резервная копия создана и проверена контрольной суммой. Сохрани файл отдельно от устройства.');
+      const picker = (window as any).showSaveFilePicker;
+      if (typeof picker !== 'function') {
+        throw new Error('Этот браузер не поддерживает потоковое сохранение больших файлов. Открой «Путь» в актуальном Google Chrome на Android или настольном Chrome.');
+      }
+      // The save dialog must be opened directly from the user's tap, before any asynchronous work.
+      const handle = await picker({
+        suggestedName: 'put-backup-' + new Date().toISOString().slice(0,10) + '.json',
+        types: [{ description: 'Резервная копия Пути', accept: { 'application/json': ['.json'] } }],
+      });
+      writable = await handle.createWritable();
+      setBackupMessage('Создаём резервную копию напрямую в файл. Не закрывай приложение.');
+      const info = await createFullBackupToWritable(writable);
+      writable = undefined;
+      const backupInfo = { createdAt: info.createdAt, size: info.size };
+      localStorage.setItem('atlas-last-backup', JSON.stringify(backupInfo));
+      setLastBackupInfo(backupInfo);
+      setBackupMessage('Резервная копия создана и записана в выбранный файл. Размер: ' + (info.size / 1024 / 1024).toFixed(2) + ' МБ. Сохрани файл отдельно от устройства.');
     } catch (error) {
+      if (writable) { try { await writable.abort(error); } catch { /* ignore cleanup error */ } }
       setBackupMessage(error instanceof Error ? 'Не удалось создать копию: ' + error.message : 'Не удалось создать резервную копию.');
     } finally { setBackupBusy(false); }
   }
