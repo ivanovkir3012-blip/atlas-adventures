@@ -617,29 +617,63 @@ function decodeBackupValue(value: any): any {
   return value;
 }
 
-export async function createFullBackup(): Promise<Blob> {
+/** Stream a complete backup directly to a user-selected file; never assemble a giant Blob/string. */
+export async function createFullBackupToWritable(writable: FileSystemWritableFileStream): Promise<{ size: number; createdAt: string }> {
   const database = await openDb();
-  try {
-    const tx = database.transaction([...BACKUP_STORES], 'readonly');
-    const done = transactionDone(tx);
-    const rawSnapshots = await Promise.all(BACKUP_STORES.map(name => requestResult(tx.objectStore(name).getAll())));
-    await done;
+  let bytesWritten = 0;
+  const write = async (text: string) => {
+    await writable.write(text);
+    bytesWritten += new Blob([text]).size;
+  };
+  const createdAt = new Date().toISOString();
+  const manifestStores: Record<string, any[]> = {};
 
-    const snapshots: Record<string, any[]> = {};
-    for (let i = 0; i < BACKUP_STORES.length; i++) {
-      snapshots[BACKUP_STORES[i]] = await encodeBackupValue(rawSnapshots[i]) as any[];
+  async function storeKeys(storeName: string): Promise<IDBValidKey[]> {
+    const tx = database.transaction(storeName, 'readonly');
+    const done = transactionDone(tx);
+    const keys = await requestResult(tx.objectStore(storeName).getAllKeys());
+    await done;
+    return keys;
+  }
+  async function readOne(storeName: string, key: IDBValidKey): Promise<any> {
+    const tx = database.transaction(storeName, 'readonly');
+    const done = transactionDone(tx);
+    const row = await requestResult(tx.objectStore(storeName).get(key));
+    await done;
+    return row;
+  }
+
+  try {
+    await write('{"format":' + JSON.stringify(BACKUP_FORMAT) +
+      ',"version":7,"databaseVersion":' + VERSION +
+      ',"createdAt":' + JSON.stringify(createdAt) + ',"stores":{');
+
+    for (let storeIndex = 0; storeIndex < BACKUP_STORES.length; storeIndex++) {
+      const storeName = BACKUP_STORES[storeIndex];
+      if (storeIndex) await write(',');
+      await write(JSON.stringify(storeName) + ':[');
+      const keys = await storeKeys(storeName);
+      const manifestRows: any[] = [];
+      manifestStores[storeName] = manifestRows;
+
+      for (let rowIndex = 0; rowIndex < keys.length; rowIndex++) {
+        const raw = await readOne(storeName, keys[rowIndex]);
+        const encoded = await encodeBackupValue(raw);
+        if (rowIndex) await write(',');
+        await write(JSON.stringify(encoded));
+        manifestRows.push(backupManifestValue(encoded));
+      }
+      await write(']');
     }
-    const payload = {
-      format: BACKUP_FORMAT,
-      version: BACKUP_VERSION,
-      databaseVersion: VERSION,
-      createdAt: new Date().toISOString(),
-      stores: snapshots,
-    };
-    const checksum = await sha256Hex(JSON.stringify(backupManifestValue(payload)));
-    const parts: BlobPart[] = [];
-    appendJsonParts({ ...payload, checksum }, parts);
-    return new Blob(parts, { type: 'application/json' });
+
+    const manifest = { format: BACKUP_FORMAT, version: 7, databaseVersion: VERSION, createdAt, stores: manifestStores };
+    const checksum = await sha256Hex(JSON.stringify(manifest));
+    await write(',"checksum":' + JSON.stringify(checksum) + '}');
+    await writable.close();
+    return { size: bytesWritten, createdAt };
+  } catch (error) {
+    try { await writable.abort(error); } catch { /* best-effort cleanup */ }
+    throw error;
   } finally {
     database.close();
   }
