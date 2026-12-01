@@ -601,7 +601,8 @@ export default function App() {
       link.href = url;
       link.download = 'atlas-adventures-backup-' + new Date().toISOString().slice(0,10) + '.json';
       document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      // Mobile download managers may need much longer to consume large Blob URLs.
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
       const info={createdAt:new Date().toISOString(),size:blob.size};
       localStorage.setItem('atlas-last-backup',JSON.stringify(info));
       setLastBackupInfo(info);
