@@ -172,67 +172,26 @@ export async function put(value: Outing | (Pick<Outing, 'id' | 'title' | 'catego
   }
 }
 
-export async function softDelete(id: string): Promise<void> {
-  const row = await getOuting(id);
-  if (!row) return;
-  row.deletedAt = new Date().toISOString();
-  await put(row);
-}
-
-export async function restore(id: string): Promise<void> {
-  const row = await getOuting(id);
-  if (!row) return;
-  delete row.deletedAt;
-  await put(row);
-}
-
-export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
+/** Permanently delete an outing and all media files attached to it in one transaction. */
+export async function del(id: string): Promise<void> {
   const database = await openDb();
   try {
     const tx = database.transaction([OUTINGS, MEDIA], 'readwrite');
     const done = transactionDone(tx);
-    const outingStore = tx.objectStore(OUTINGS);
+    tx.objectStore(OUTINGS).delete(id);
     const mediaStore = tx.objectStore(MEDIA);
-    const expiredIds = new Set<string>();
-    const cutoff = 30 * 24 * 60 * 60 * 1000;
-
-    // Re-check deletion status and age inside the write transaction, so a
-    // concurrently restored outing is not removed based on a stale snapshot.
-    const outingCursor = outingStore.openCursor();
-    outingCursor.onsuccess = () => {
-      const cursor = outingCursor.result;
-      if (!cursor) {
-        const mediaCursor = mediaStore.openCursor();
-        mediaCursor.onsuccess = () => {
-          const media = mediaCursor.result;
-          if (!media) return;
-          const item = media.value as MediaItem;
-          if (expiredIds.has(item.outingId)) media.delete();
-          media.continue();
-        };
-        mediaCursor.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
-        return;
-      }
-      const row = normalizeOuting(cursor.value as Outing);
-      const deletedAt = row.deletedAt ? Date.parse(row.deletedAt) : NaN;
-      if (row.deletedAt && Number.isFinite(deletedAt) && now - deletedAt >= cutoff) {
-        expiredIds.add(row.id);
-        cursor.delete();
-      }
+    const cursorRequest = mediaStore.index('outingId').openCursor(IDBKeyRange.only(id));
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      cursor.delete();
       cursor.continue();
     };
-    outingCursor.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
-
+    cursorRequest.onerror = () => { try { tx.abort(); } catch { /* transaction already finished */ } };
     await done;
-    return expiredIds.size;
   } finally {
     database.close();
   }
-}
-
-export async function del(id: string): Promise<void> {
-  // Compatibility alias: deletion now moves the outing to the 30-day trash.
-  await softDelete(id);
 }
 
 export async function saveMedia(item: MediaItem): Promise<void> {
