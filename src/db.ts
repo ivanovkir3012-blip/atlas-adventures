@@ -333,7 +333,7 @@ export async function deleteSavedPlace(id: string): Promise<void> {
 
 
 export type StorageFile = { id: string; name: string; type: 'image' | 'video'; size: number; section: string; parentTitle: string; };
-export type StorageSummary = { photoCount: number; videoCount: number; journalPhotoCount: number; mediaBytes: number; journalPhotoBytes: number; outingCount: number; deletedOutingCount: number; journalCount: number; savedPlaceCount: number; files: StorageFile[] };
+export type StorageSummary = { photoCount: number; videoCount: number; journalPhotoCount: number; photoBytes: number; videoBytes: number; mediaBytes: number; journalPhotoBytes: number; outingCount: number; deletedOutingCount: number; journalCount: number; savedPlaceCount: number; files: StorageFile[] };
 
 /** Reads local media metadata and Blob sizes without changing or deleting user data. */
 export async function getStorageSummary(): Promise<StorageSummary> {
@@ -366,6 +366,8 @@ export async function getStorageSummary(): Promise<StorageSummary> {
       photoCount: media.filter(item => item.type === 'image' && outingTitles.has(item.outingId)).length,
       videoCount: media.filter(item => item.type === 'video' && outingTitles.has(item.outingId)).length,
       journalPhotoCount: journalPhotos.length,
+      photoBytes: media.filter(item => item.type === 'image' && outingTitles.has(item.outingId)).reduce((sum, item) => sum + (item.blob?.size ?? item.size ?? 0), 0),
+      videoBytes: media.filter(item => item.type === 'video' && outingTitles.has(item.outingId)).reduce((sum, item) => sum + (item.blob?.size ?? item.size ?? 0), 0),
       mediaBytes: media.filter(item => outingTitles.has(item.outingId)).reduce((sum, item) => sum + (item.blob?.size ?? item.size ?? 0), 0),
       journalPhotoBytes: journalPhotos.reduce((sum, photo) => sum + (photo.blob?.size ?? photo.size ?? 0), 0),
       outingCount: activeOutings.length,
