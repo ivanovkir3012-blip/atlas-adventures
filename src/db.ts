@@ -420,6 +420,10 @@ function backupManifestValue(value: any): any {
 
 /** Serialize recursively into small Blob parts; JSON.stringify is only applied to individual values. */
 function appendJsonParts(value: any, parts: BlobPart[]): void {
+  if (value === undefined || typeof value === 'function' || typeof value === 'symbol') {
+    parts.push('null');
+    return;
+  }
   if (value === null || typeof value !== 'object') {
     parts.push(JSON.stringify(value));
     return;
@@ -436,6 +440,7 @@ function appendJsonParts(value: any, parts: BlobPart[]): void {
   parts.push('{');
   let first = true;
   for (const [key, item] of Object.entries(value)) {
+    if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue;
     if (!first) parts.push(',');
     first = false;
     parts.push(JSON.stringify(key), ':');
