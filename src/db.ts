@@ -332,7 +332,8 @@ export async function deleteSavedPlace(id: string): Promise<void> {
 }
 
 
-export type StorageSummary = { photoCount: number; videoCount: number; journalPhotoCount: number; mediaBytes: number; journalPhotoBytes: number; outingCount: number; deletedOutingCount: number; journalCount: number; savedPlaceCount: number };
+export type StorageFile = { id: string; name: string; type: 'image' | 'video'; size: number; section: string; parentTitle: string; };
+export type StorageSummary = { photoCount: number; videoCount: number; journalPhotoCount: number; mediaBytes: number; journalPhotoBytes: number; outingCount: number; deletedOutingCount: number; journalCount: number; savedPlaceCount: number; files: StorageFile[] };
 
 /** Reads local media metadata and Blob sizes without changing or deleting user data. */
 export async function getStorageSummary(): Promise<StorageSummary> {
@@ -346,17 +347,32 @@ export async function getStorageSummary(): Promise<StorageSummary> {
       requestResult(tx.objectStore(PLACES).count()),
     ]);
     await transactionDone(tx);
+    const activeOutings = outings.filter(item => !item.deletedAt);
+    const outingTitles = new Map(activeOutings.map(item => [item.id, item.title || 'Выезд без названия']));
     const journalPhotos = journal.flatMap(entry => entry.photos || []);
+    const files: StorageFile[] = [
+      ...media.filter(item => outingTitles.has(item.outingId)).map(item => ({
+        id: item.id, name: item.name || (item.type === 'video' ? 'Видео без названия' : 'Фото без названия'),
+        type: item.type, size: item.blob?.size ?? item.size ?? 0,
+        section: 'Выезды', parentTitle: outingTitles.get(item.outingId) || 'Выезд',
+      })),
+      ...journal.flatMap(entry => (entry.photos || []).map(photo => ({
+        id: photo.id, name: photo.name || 'Фото без названия', type: 'image' as const,
+        size: photo.blob?.size ?? photo.size ?? 0, section: 'Журнал',
+        parentTitle: entry.title || 'Запись без названия',
+      }))),
+    ].sort((left, right) => right.size - left.size).slice(0, 15);
     return {
-      photoCount: media.filter(item => item.type === 'image').length,
-      videoCount: media.filter(item => item.type === 'video').length,
+      photoCount: media.filter(item => item.type === 'image' && outingTitles.has(item.outingId)).length,
+      videoCount: media.filter(item => item.type === 'video' && outingTitles.has(item.outingId)).length,
       journalPhotoCount: journalPhotos.length,
-      mediaBytes: media.reduce((sum, item) => sum + (item.blob?.size ?? item.size ?? 0), 0),
+      mediaBytes: media.filter(item => outingTitles.has(item.outingId)).reduce((sum, item) => sum + (item.blob?.size ?? item.size ?? 0), 0),
       journalPhotoBytes: journalPhotos.reduce((sum, photo) => sum + (photo.blob?.size ?? photo.size ?? 0), 0),
-      outingCount: outings.filter(item => !item.deletedAt).length,
+      outingCount: activeOutings.length,
       deletedOutingCount: outings.filter(item => !!item.deletedAt).length,
       journalCount: journal.length,
       savedPlaceCount: places,
+      files,
     };
   } finally { database.close(); }
 }
