@@ -728,7 +728,7 @@ export async function createFullBackupToWritable(writable: FileSystemWritableFil
 export async function restoreFullBackup(file: File): Promise<{ createdAt: string; counts: Record<string, number> }> {
   if (file.size > 2 * 1024 * 1024 * 1024) throw new Error('Файл резервной копии слишком большой (максимум 2 ГБ).');
   const parsed = await parseBackupJsonStream(file);
-  if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, 3, 4, 5, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
+  if (!parsed || parsed.format !== BACKUP_FORMAT || ![1, 2, 3, 4, 5, 6, BACKUP_VERSION].includes(parsed.version) || !parsed.stores) {
     throw new Error('Файл не распознан как резервная копия Пути.');
   }
   if (parsed.version >= 2) {
