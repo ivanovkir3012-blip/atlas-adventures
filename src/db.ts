@@ -594,7 +594,12 @@ function decodeBackupValue(value: any): any {
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         parts.push(bytes);
       }
-      return new Blob(parts, { type: String(value.mimeType || 'application/octet-stream') });
+      const blob = new Blob(parts, { type: String(value.mimeType || 'application/octet-stream') });
+      // Release the large Base64 strings as soon as their binary Blob is assembled.
+      parts.length = 0;
+      value.chunks.length = 0;
+      if (Array.isArray(value.chunkHashes)) value.chunkHashes.length = 0;
+      return blob;
     }
     if (typeof value.data === 'string') {
       const binary = atob(value.data);
