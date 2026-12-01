@@ -172,6 +172,45 @@ export async function put(value: Outing | (Pick<Outing, 'id' | 'title' | 'catego
   }
 }
 
+/** Permanently remove all legacy soft-deleted outings and their media during upgrade. */
+export async function purgeDeletedOutings(): Promise<number> {
+  const database = await openDb();
+  try {
+    const tx = database.transaction([OUTINGS, MEDIA], 'readwrite');
+    const done = transactionDone(tx);
+    const outingStore = tx.objectStore(OUTINGS);
+    const mediaStore = tx.objectStore(MEDIA);
+    const deletedIds = new Set<string>();
+    const cursorRequest = outingStore.openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) {
+        const mediaCursor = mediaStore.openCursor();
+        mediaCursor.onsuccess = () => {
+          const itemCursor = mediaCursor.result;
+          if (!itemCursor) return;
+          const item = itemCursor.value as MediaItem;
+          if (deletedIds.has(item.outingId)) itemCursor.delete();
+          itemCursor.continue();
+        };
+        mediaCursor.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
+        return;
+      }
+      const row = cursor.value as Outing;
+      if (row.deletedAt) {
+        deletedIds.add(row.id);
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+    cursorRequest.onerror = () => { try { tx.abort(); } catch { /* finished */ } };
+    await done;
+    return deletedIds.size;
+  } finally {
+    database.close();
+  }
+}
+
 /** Permanently delete an outing and all media files attached to it in one transaction. */
 export async function del(id: string): Promise<void> {
   const database = await openDb();
