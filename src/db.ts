@@ -454,15 +454,19 @@ async function parseBackupJsonStream(file: File): Promise<any> {
 
   async function fill(): Promise<void> {
     if (position < buffer.length || ended) return;
-    const { value, done } = await reader.read();
-    if (done) {
-      ended = true;
-      buffer = '';
+    while (position >= buffer.length && !ended) {
+      const { value, done } = await reader.read();
+      if (done) {
+        const finalText = decoder.decode();
+        buffer = finalText;
+        position = 0;
+        ended = true;
+        return;
+      }
+      buffer = decoder.decode(value, { stream: true });
       position = 0;
-      return;
+      if (buffer.length) return;
     }
-    buffer = decoder.decode(value, { stream: true });
-    position = 0;
   }
   async function peek(): Promise<string> {
     await fill();
